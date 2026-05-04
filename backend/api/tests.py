@@ -42,9 +42,9 @@ class BaseTestCase(APITestCase):
     def _make_staff(self, username, role, department):
         password = f'{username}_Pass123!'
         user = User.objects.create_user(username=username, password=password)
-        # Use a hash suffix to guarantee uniqueness across all test methods
+        # Generate an 8-digit numeric staff_number to match the API contract (staff_id must be 8 digits)
         import hashlib
-        staff_number = hashlib.sha256(username.encode()).hexdigest()[:8]
+        staff_number = str(int(hashlib.sha256(username.encode()).hexdigest(), 16))[-8:].zfill(8)
         return Staff.objects.create(
             user=user,
             staff_number=staff_number,

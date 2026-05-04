@@ -69,7 +69,8 @@ def _serialize_role_assignment_log(log):
 
 
 def _is_valid_staff_number(value):
-    return len(value) == 8 and value.isalnum()
+    # staff_id must be exactly 8 digits per API contract
+    return len(value) == 8 and value.isdigit()
 
 
 def _build_role_assignments_response():
@@ -83,6 +84,13 @@ def _build_role_assignments_response():
 
 
 def _create_role_assignment_response(request):
+    # Only HOS may mint privileged roles; SCHOOL_OPS must not reach this path
+    if request.staff.role != 'HOS':
+        return Response(
+            {'success': False, 'message': 'Forbidden: only HOS can assign roles'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
     payload = request.data or {}
     staff_id = str(payload.get('staff_id', '')).strip()
     role = str(payload.get('role', '')).strip()
@@ -110,6 +118,7 @@ def _create_role_assignment_response(request):
     staff.save(update_fields=['role', 'department', 'updated_at'])
 
     name = staff.user.get_full_name().strip() or staff.user.username
+    # NOTE: permissions are stored for audit trail only; actual authorization is gated by staff.role
     assignment_log = AuditLog.objects.create(
         action_by=request.staff,
         action_type='COMMENT',
@@ -435,8 +444,30 @@ def hos_disable_role_assignment(request, id):
     reason = str((request.data or {}).get('reason', '')).strip()
     source_log = get_object_or_404(AuditLog, log_id=id, changes__kind='ROLE_ASSIGNMENT')
     payload = source_log.changes or {}
+
+    # Reject if this log is already disabled
+    if payload.get('status') == 'disabled':
+        return Response(
+            {'success': False, 'message': 'This assignment is already disabled'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     staff_id = payload.get('staff_id')
     staff = get_object_or_404(Staff, staff_number=staff_id)
+
+    # Guard: if a newer active assignment exists for this staff member, refuse to downgrade
+    newer_active = AuditLog.objects.filter(
+        changes__kind='ROLE_ASSIGNMENT',
+        changes__staff_id=staff_id,
+        changes__status='active',
+        created_at__gt=source_log.created_at,
+    ).exists()
+    if newer_active:
+        return Response(
+            {'success': False, 'message': 'A newer active role assignment exists; disable that one first'},
+            status=status.HTTP_409_CONFLICT,
+        )
+
     staff.role = 'ACADEMIC'
     staff.save(update_fields=['role', 'updated_at'])
 
@@ -584,10 +615,18 @@ def hos_export(request):
     semester = request.GET.get('semester', 'All')
     department_filter = (request.GET.get('department') or 'All Departments').strip()
 
+    # Reuse the same visibility gate as the workload list: hide unconfirmed INITIAL reports
+    confirmed_subq = AuditLog.objects.filter(
+        report=OuterRef('pk'),
+        changes__kind='CONFIRMATION',
+        changes__confirmation='confirmed',
+    )
     qs = (
         WorkloadReport.objects.filter(is_current=True)
         .select_related('staff__user', 'snapshot_department')
         .prefetch_related('items')
+        .annotate(is_confirmed=Exists(confirmed_subq))
+        .filter(Q(status__in=['PENDING', 'APPROVED', 'REJECTED']) | Q(status='INITIAL', is_confirmed=True))
     )
     qs = _filter_reports_by_range(qs, year_from, year_to, semester).order_by(
         'snapshot_department__name', 'staff__staff_number', 'academic_year', 'semester'
