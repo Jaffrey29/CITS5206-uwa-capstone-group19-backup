@@ -11,6 +11,10 @@ from api.models import OTPToken, Staff
 OTP_EXPIRY_MINUTES = 5
 _SALT_BYTES = 16
 
+# Max OTP requests per email within the window (prevents email flooding / DoS)
+_RATE_LIMIT_MAX = 3
+_RATE_LIMIT_WINDOW_MINUTES = 5
+
 
 def _hash_code(code: str, salt: str) -> str:
     # HMAC-style: SHA-256(salt + code). Salt prevents rainbow table attacks
@@ -37,6 +41,18 @@ def request_otp(email: str) -> dict:
         # Return success-looking response to avoid email enumeration.
         # The caller cannot distinguish "no account" from "email sent".
         return {"sent": True}
+
+    # Rate limit: reject if too many requests in the window (prevents email flooding)
+    window_start = timezone.now() - timedelta(minutes=_RATE_LIMIT_WINDOW_MINUTES)
+    recent_count = OTPToken.objects.filter(
+        email=email, created_at__gte=window_start
+    ).count()
+    if recent_count >= _RATE_LIMIT_MAX:
+        raise ValueError("Too many OTP requests. Please wait a few minutes before trying again.")
+
+    # Invalidate any existing unused tokens for this email before creating a new one.
+    # Prevents token accumulation; old tokens become unreachable after this point.
+    OTPToken.objects.filter(email=email, used_at__isnull=True).update(used_at=timezone.now())
 
     code = str(secrets.randbelow(900000) + 100000)  # 6-digit, never starts with 0 issue avoided
     salt = _new_salt()
