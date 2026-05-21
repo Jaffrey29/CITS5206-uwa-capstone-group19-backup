@@ -1,254 +1,377 @@
 # Workload Verification System
 
-A role-based workload verification platform for UWA PMC School.
-Supervisors import Excel workload data; Academics verify or dispute their assigned hours.
+A role-based workload verification system for the UWA School of Physics,
+Mathematics and Computing workload planning process.
 
----
+The system replaces the previous spreadsheet-and-email workflow with a web
+application where School Operations can import and distribute workload records,
+Academic staff can confirm or query their own workload, Heads of Department can
+review department requests, and the Head of School can review school-level
+workload information and manage role permissions.
 
-## Tech Stack
+## Current Delivery Status
 
-| Layer    | Technology                          |
-|----------|-------------------------------------|
-| Backend  | Python 3.11 · Django 5.2 · DRF 3.15 |
-| Auth     | JWT (djangorestframework-simplejwt) |
-| Database | PostgreSQL 15                       |
-| Frontend | React 18 · Node 18                  |
-| DevOps   | Docker · Docker Compose             |
+The delivered MVP supports:
 
----
+- Role-based access for Academic, HoD, HoS, and School Operations users.
+- Excel workload import from the PMC workload model.
+- Workload distribution from School Operations to Academic staff.
+- Academic workload confirmation and review-request submission.
+- HoD department-level review and decision workflow.
+- HoS review of HoD self-submitted workload requests.
+- Staff directory, role assignment, analytics, export, and audit history.
+- Password login, OTP login, JWT authentication, and Django RBAC permissions.
+- Automated backend, smoke, browser E2E, regression, and security tests.
 
-## Roles
+## Live Deployment
 
-| Role       | Permissions                                              |
-|------------|----------------------------------------------------------|
-| Supervisor | Create workload records, view all statuses, action requests |
-| Academic   | View own workloads, submit approve / reject decisions    |
+| Service | Link |
+| --- | --- |
+| Frontend | https://witty-bay-067e0b400.7.azurestaticapps.net |
+| Backend | https://uwa-capstone-group19-be-hpbgh5eygzeufmh3.australiaeast-01.azurewebsites.net |
+| Repository | https://github.com/hieunguyen0802/uwa-capstone-group19 |
+| Closed pull requests | https://github.com/hieunguyen0802/uwa-capstone-group19/pulls?q=is%3Apr+is%3Aclosed |
 
----
+## Main Roles
+
+| Role | Main responsibilities |
+| --- | --- |
+| Academic | View personal workload, confirm it, submit review requests, view analytics, export own data. |
+| HoD | Choose between department review and personal workload, review department requests, approve or reject requests, export department data. |
+| School Operations | Import workload spreadsheets, distribute workloads, manage staff records, inspect failed distributions, export workload data. |
+| HoS | Review HoD self-submissions, manage HoD/Admin permissions, view school-level analytics, export school-level data. |
+
+## Frontend Routes
+
+| Route | Purpose |
+| --- | --- |
+| `/login` | Password or OTP login. |
+| `/role` | HoD role-choice page. |
+| `/workload-platform` | Academic personal workload dashboard. |
+| `/department-head` | HoD department review dashboard. |
+| `/school-operations` | School Operations dashboard. |
+| `/school-head` | Head of School dashboard. |
+
+## Repository Layout
+
+| Path | Purpose |
+| --- | --- |
+| `backend/api/` | Django models, permissions, services, API views, migrations, and backend tests. |
+| `backend/api/view/` | Role-specific API views for Academic, HoD, HoS, School Operations, authentication, import, and profile endpoints. |
+| `backend/api/services/` | Business logic for workload calculation, import, audit history, email, and OTP. |
+| `frontend/src/` | React application, route guards, role pages, shared UI components, and spreadsheet helpers. |
+| `e2e/` | Playwright browser workflow tests for MVP regression coverage. |
+| `backend/tests_smoke/` | Live-stack smoke tests against the Docker test backend. |
+| `docs/` | Project documentation intended to be published in the repository. |
+| `docs/user-guides/UserGuides.en.md` | English user guide for team members, markers, and future maintainers. |
+| `docker-compose.yml` | Local development stack. |
+| `docker-compose.test.yml` | Isolated shared test stack. |
+
+## User Guide
+
+The English user guide is tracked under `docs/user-guides/`:
+
+- [English User Guide](docs/user-guides/UserGuides.en.md)
+
+It explains login, route mapping, Academic, HoD, School Operations, and HoS
+workflows, workload import and distribution, role permission management, export,
+audit history, common errors, and demo checks.
+
+Additional developer-facing references:
+
+- [HoD/HoS frontend API alignment](docs/hod-hos-frontend-api.zh-en.md)
+- [Backend API tests](backend/api/tests.py)
+- [Live-stack smoke tests](backend/tests_smoke/test_smoke_e2e.py)
+- [Playwright E2E tests](e2e/test_workload_workflow.py)
 
 ## Prerequisites
 
+Install these before running the project:
+
+- Docker Desktop
+- Git
+
+Check installation:
+
 ```bash
-docker --version        # Docker 20+
-docker-compose --version
+docker --version
+docker compose version
+git --version
 ```
 
----
+## Quick Start With Docker
 
-## Quick Start
+From the repository root:
 
 ```bash
-# 1. Clone the repository
-git clone <repo-url>
-cd uwa-capstone-group19
-
-# 2. Create local env file
+git pull
 cp .env.example .env
-
-# 3. Start all services (backend + frontend + database + pgAdmin)
-docker compose up --build -d
-
-# 4. Apply database migrations (first run only)
-docker compose exec backend python manage.py migrate
-
-# 5. Create test users (first run only)
-docker compose exec backend python manage.py shell
-```
-
-Inside the Django shell:
-```python
-from django.contrib.auth.models import User
-from api.models import Staff
-
-supervisor = User.objects.create_user(username='cai', password='test123')
-Staff.objects.create(user=supervisor, role='supervisor')
-
-academic = User.objects.create_user(username='jack', password='test123')
-Staff.objects.create(user=academic, role='academic')
-exit()
-```
-
----
-
-## Access
-
-| Service  | URL                        |
-|----------|----------------------------|
-| Frontend | http://localhost:3000      |
-| Backend  | http://localhost:8000      |
-| Database | localhost:5433 (default, configurable in `.env`) |
-| pgAdmin  | http://localhost:5050 (default, configurable in `.env`) |
-
-Use pgAdmin login from `.env`:
-- Email: `PGADMIN_DEFAULT_EMAIL`
-- Password: `PGADMIN_DEFAULT_PASSWORD`
-
-After login, create a server connection:
-- Host: `db` (from inside pgAdmin container) or `<host-machine-ip>` (from teammates' own pgAdmin)
-- Port: `5432` (container internal) or `${DB_PORT}` (from host network)
-- Database: `${POSTGRES_DB}`
-- Username: `${POSTGRES_USER}`
-- Password: `${POSTGRES_PASSWORD}`
-
-### Team Shared Database (LAN)
-
-If one teammate hosts the Docker database and others connect directly:
-1. On host machine, run `docker compose up -d db`.
-2. Keep `.env` values shared with team (without committing secrets).
-3. Teammates connect with host machine LAN IP, e.g. `192.168.1.20:${DB_PORT}`.
-4. Ensure firewall allows inbound `${DB_PORT}`.
-5. Use Django migrations as the single source of schema version:
-   - `docker compose exec backend python manage.py makemigrations`
-   - `docker compose exec backend python manage.py migrate`
-
-Security note:
-- For shared/LAN testing, avoid exposing pgAdmin (`5050`) publicly. Prefer sharing only PostgreSQL port and keep pgAdmin host-local.
-
-Recommended workflow:
-- Development: each member runs their own local Docker DB.
-- Integration/demo: one shared Docker DB in LAN or cloud VM.
-
-### Dual Environment Setup (Isolated Dev + Shared Test)
-
-Use `docker-compose.yml` for local development (isolated), and
-`docker-compose.test.yml` as a separate shared test stack.
-
-#### Local development (isolated, default)
-
-```bash
-cp .env.example .env
-docker compose up -d
-```
-
-Local ports:
-- Postgres: `5433`
-- pgAdmin: `5050`
-
-#### Shared test environment (clean + separate)
-
-```bash
-cp .env.test.example .env.test
-docker compose --env-file .env.test -f docker-compose.test.yml -p workload-test up -d db backend pgadmin
-```
-
-Shared test ports:
-- Postgres: `55433`
-- pgAdmin: `55050`
-
-This setup is fully isolated from local dev because it uses:
-- different compose project name (`-p workload-test`)
-- different env file (`.env.test`)
-- different volumes (`postgres_data_test`, `pgadmin_data_test`)
-- different host ports (`55433`, `55050`)
-
-#### Reset shared test DB to clean state
-
-If test data becomes dirty (e.g. frontend mock logic wrote temporary data):
-
-```bash
-docker compose --env-file .env.test -f docker-compose.test.yml -p workload-test down -v
-docker compose --env-file .env.test -f docker-compose.test.yml -p workload-test up -d db backend pgadmin
-docker compose --env-file .env.test -f docker-compose.test.yml -p workload-test exec backend python manage.py migrate
-```
-
-This gives you a fresh test DB schema every time.
-
----
-
-## API Reference
-
-All protected endpoints require the header:
-```
-Authorization: Bearer <access_token>
-```
-
-### Auth
-
-| Method | Endpoint      | Auth     | Description           |
-|--------|---------------|----------|-----------------------|
-| POST   | /api/login/   | Public   | Returns JWT tokens    |
-
-Request body:
-```json
-{ "email": "jack", "password": "test123" }
-```
-
-### Academic
-
-| Method | Endpoint                         | Description                  |
-|--------|----------------------------------|------------------------------|
-| GET    | /api/academic/my-workloads/      | List own workload records     |
-| POST   | /api/academic/submit-request/    | Submit approve / reject       |
-
-### Supervisor
-
-| Method | Endpoint                                        | Description                      |
-|--------|-------------------------------------------------|----------------------------------|
-| GET    | /api/supervisor/requests/                       | All workloads grouped by status  |
-| POST   | /api/supervisor/create/                         | Create a workload record         |
-| GET    | /api/supervisor/list/                           | Recent workload list             |
-| GET    | /api/supervisor/pending-requests/               | Requests awaiting review         |
-| POST   | /api/supervisor/action-request/\<id\>/          | Approve or reject a request      |
-
----
-
-## Database Schema
-
-```
-auth_user          — Django built-in user table
-api_staff          — user (FK) · role
-api_workload       — user · supervisor · unit · hours · status · semester
-api_request        — workload (FK) · action · comment · status
-```
-
-Status flow:
-```
-Workload: pending → approved | rejected
-Request:  pending → approved | rejected  (set by Supervisor)
-```
-
----
-
-## Development Workflow
-
-```bash
-# Restart backend after code changes
-docker compose restart backend
-
-# Generate and apply new migrations after model changes
-docker compose exec backend python manage.py makemigrations
-docker compose exec backend python manage.py migrate
-
-# Access Django shell
-docker compose exec backend python manage.py shell
-
-# Full reset (clears all data)
-docker compose down -v
 docker compose up --build
 ```
 
----
+The backend container runs migrations and RBAC setup automatically:
+
+```bash
+python manage.py migrate
+python manage.py initialize_rbac --verbosity 0
+python manage.py sync_staff_groups --verbosity 0
+python manage.py runserver 0.0.0.0:8000
+```
+
+To run the stack in the background:
+
+```bash
+docker compose up --build -d
+```
+
+## Service URLs
+
+| Service | URL |
+| --- | --- |
+| Frontend | http://localhost:3000 |
+| Backend API | http://localhost:8000 |
+| Django admin | http://localhost:8000/admin/ |
+| pgAdmin | http://localhost:5050 |
+| PostgreSQL from host | localhost:5433 |
+
+pgAdmin defaults come from `.env`.
+
+When registering the database in pgAdmin:
+
+- Host: `db`
+- Port: `5432`
+- Database: `POSTGRES_DB`
+- Username: `POSTGRES_USER`
+- Password: `POSTGRES_PASSWORD`
+
+## Sample Users
+
+After the containers are running, seed the sample data:
+
+```bash
+docker compose exec backend python manage.py seed_smoke
+```
+
+Default sample logins:
+
+| Username | Password | Role |
+| --- | --- | --- |
+| `academic1` | `SmokePass123!` | `ACADEMIC` |
+| `hod_csse` | `SmokePass123!` | `HOD` |
+| `ops1` | `SmokePass123!` | `SCHOOL_OPS` |
+| `hos1` | `SmokePass123!` | `HOS` |
+
+## Testing And Quality Assurance
+
+The project uses automated backend tests, live-stack smoke tests, Playwright
+browser tests, manual acceptance checks, and security-focused guardrail tests.
+
+### Backend API Tests
+
+The main backend suite is in [backend/api/tests.py](backend/api/tests.py). It
+currently contains 136 tests across 26 test classes.
+
+Run it with:
+
+```bash
+docker compose exec backend python manage.py test api
+```
+
+Coverage includes:
+
+- Authentication, password login, OTP persistence, and token behaviour.
+- DRF permission declarations and public endpoint restrictions.
+- Academic, HoD, HoS, and School Operations role boundaries.
+- Department-scoped HoD data isolation.
+- Academic confirmation, review submission, duplicate submission, and anomaly blocking.
+- Import validation, oversized input rejection, malformed metric rejection, and failed distribution handling.
+- Visualization, export, audit history, and report-history permissions.
+- Staff import, staff profile update, and role-assignment replacement.
+- Native Django RBAC permission contracts.
+
+### MVP Automated Regression Testing
+
+After each final workflow change, the team updated and reran automated MVP
+regression coverage to protect the workload flow from breaking. The regression
+focus is the end-to-end path:
+
+```text
+School Operations imports workload
+-> School Operations distributes workload
+-> Academic confirms or submits a review request
+-> HoD or HoS reviews the request
+-> audit, export, and analytics remain consistent
+```
+
+From 18 May 2026 to 21 May 2026, the final main-branch QA work was integrated
+through two main PRs:
+
+- [PR #65 fix-email-notifications](https://github.com/hieunguyen0802/uwa-capstone-group19/pull/65)
+- [PR #66 fix-band-validation](https://github.com/hieunguyen0802/uwa-capstone-group19/pull/66)
+
+### Live-Stack Smoke Tests
+
+Smoke tests run against the isolated Docker test stack and verify that the
+deployed backend, database, seeded users, login, and role APIs work together.
+The suite is in [backend/tests_smoke/test_smoke_e2e.py](backend/tests_smoke/test_smoke_e2e.py)
+and contains 13 tests.
+
+Start and seed the test stack:
+
+```bash
+cp .env.test.example .env.test
+docker compose --env-file .env.test -f docker-compose.test.yml -p workload-test up --build -d
+docker compose --env-file .env.test -f docker-compose.test.yml -p workload-test exec backend python manage.py initialize_rbac
+docker compose --env-file .env.test -f docker-compose.test.yml -p workload-test exec backend python manage.py sync_staff_groups
+docker compose --env-file .env.test -f docker-compose.test.yml -p workload-test exec backend python manage.py seed_smoke
+```
+
+Run smoke tests:
+
+```bash
+cd backend
+pytest tests_smoke/test_smoke_e2e.py -v
+```
+
+### Browser E2E Tests
+
+Browser tests are in [e2e/test_workload_workflow.py](e2e/test_workload_workflow.py)
+and contain 3 Playwright tests covering the main MVP workload workflow.
+
+Run them from the repository root after the frontend and backend are available:
+
+```bash
+pytest e2e/ --headed --slowmo=800 -v
+```
+
+### Security And Access-Control Tests
+
+Security test coverage is included in the backend automated suite. It verifies:
+
+- All API views declare permissions.
+- Only explicit login and OTP endpoints are public.
+- Unauthenticated protected requests return `401`.
+- Wrong-role protected requests return `403`.
+- Inactive staff tokens cannot access protected endpoints.
+- Password login, OTP request, OTP verification, and import endpoints are rate-limited.
+- Oversized staff/workload imports and malformed payloads are rejected before persistence.
+- Production-facing cookie and frame defaults are explicitly configured.
+- Native Django group/permission checks do not fall back to stale staff role fields.
+
+## Common Commands
+
+```bash
+# Start services
+docker compose up --build
+
+# Start services in the background
+docker compose up --build -d
+
+# Stop services but keep database data
+docker compose down
+
+# Stop services and delete local database data
+docker compose down -v
+
+# View backend logs
+docker compose logs -f backend
+
+# View frontend logs
+docker compose logs -f frontend
+
+# Run migrations manually
+docker compose exec backend python manage.py migrate
+
+# Rebuild RBAC groups and permissions
+docker compose exec backend python manage.py initialize_rbac
+docker compose exec backend python manage.py sync_staff_groups
+
+# Open Django shell
+docker compose exec backend python manage.py shell
+
+# Run backend tests
+docker compose exec backend python manage.py test api
+
+# Seed smoke-test data
+docker compose exec backend python manage.py seed_smoke
+```
+
+## Troubleshooting
+
+### Local Database Is Out Of Sync
+
+If migrations fail because an expected table such as `workload_reports` is
+missing, the local Docker PostgreSQL volume is probably inconsistent. For local
+development where the data does not need to be preserved:
+
+```bash
+docker compose down -v
+docker compose up --build
+docker compose exec backend python manage.py seed_smoke
+```
+
+If Docker keeps reusing old containers:
+
+```bash
+docker compose down -v --remove-orphans
+docker compose up --build
+```
+
+### Port Already In Use
+
+Default local ports:
+
+- Frontend: `3000`
+- Backend: `8000`
+- PostgreSQL: `5433`
+- pgAdmin: `5050`
+
+If PostgreSQL or pgAdmin conflicts, edit `.env`:
+
+```env
+DB_PORT=5434
+PGADMIN_PORT=5051
+```
+
+Then restart:
+
+```bash
+docker compose down
+docker compose up --build
+```
+
+### OTP Email Does Not Send Locally
+
+For local development, use the console email backend in `.env`:
+
+```env
+EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+EMAIL_HOST=localhost
+EMAIL_PORT=25
+EMAIL_USE_TLS=false
+EMAIL_HOST_USER=
+EMAIL_HOST_PASSWORD=
+DEFAULT_FROM_EMAIL=noreply@workload.local
+```
+
+OTP messages will print in backend logs:
+
+```bash
+docker compose logs -f backend
+```
 
 ## Git Workflow
 
-```
-main          — protected, merge via PR only
-feature/*     — one branch per feature / fix
-```
-
 ```bash
+git checkout main
+git pull
 git checkout -b feature/your-feature-name
-# ... make changes and commit ...
+
+# Make changes, test locally, then commit
+git status
+git add <files>
+git commit -m "Describe the change"
 git push origin feature/your-feature-name
-# Open a Pull Request on GitHub
 ```
 
----
-
-## Team
-
-| Name  | Role                    |
-|-------|-------------------------|
-| Hieu  | Project Lead / Backend  |
-| Cai   | Frontend / Backend      |
-| Jack  | Backend / Auth / API    |
+Open a pull request into `main` after pushing the feature branch.
